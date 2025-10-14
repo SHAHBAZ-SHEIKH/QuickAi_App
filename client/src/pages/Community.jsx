@@ -28,7 +28,7 @@ const Community = () => {
 
         {
           creations.map((creations,index)=>(
-            console.log(creations),
+            
             <div key={index} className='relative group inline-block pl-3 pt-3 w-full sm:max-w-1/2 lg:max-w-1/3'>
             
             <img src={creations.content} alt="" className='w-full h-full object-cover rounded-lg' />
