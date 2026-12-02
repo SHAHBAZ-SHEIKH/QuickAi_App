@@ -2,6 +2,7 @@ import OpenAI from "openai";
 import sql from "../configs/db.js";
 import { clerkClient } from "@clerk/express";
 import axios from "axios";
+import {v2 as cloudinary} from 'cloudinary';
 
 const AI = new OpenAI({
     apiKey: process.env.GEMINI_API_KEY,
@@ -104,36 +105,45 @@ export const generateImages = async (req, res, next) => {
     try {
         const { userId } = await req.auth()
         const { prompt, publish } = req.body;
-        const plan = req.plan;
-        const free_usage = req.free_usage;
+        const plan = "premium" //req.plan;
+        console.log("Plan====>",plan);
+        console.log("Prompt====>",prompt);
+        
 
-        if (!plan !== 'Premium' && free_usage >= 10) {
-            return res.json({ success: false, message: "You have exhausted your free usage. Please upgrade to Premium plan." })
+        if (plan !== 'premium' ) {
+            return res.json({ success: false, message: "Please upgrade to Premium plan." })
         }
 
 
         const formData = new FormData()
-        form.append('prompt', prompt)
+        formData.append('prompt', prompt)
 
-        await axios.post(`https://clipdrop-api.co/text-to-image/v1`, formData, {
+        console.log(process.env.CLIPDROP_API_KEY)
+
+       const {data} =  await axios.post(`https://clipdrop-api.co/text-to-image/v1`, formData, {
             headers: {
-                'x-api-key': YOUR_API_KEY,
-                responseType: 'arraybuffer'
+                'x-api-key': process.env.CLIPDROP_API_KEY,
+                responseType: 'arraybuffer',
+                
             },
 
         })
 
-        const content = response.choices[0].message.content
-        await sql`INSERT INTO creations (user_id, prompt, content, type) VALUES (${userId}, ${prompt}, ${content},'blog-titles')`
+        const base64Image = `data:image/png;base64,${Buffer.from(data, 'binary').toString('base64')}`
 
-        if (plan !== 'Premium') {
-            await clerkClient.users.updateUserMetadata(userId, {
-                privateMetadata: {
-                    free_usage: free_usage + 1
-                }
-            })
-        }
-        res.json({ success: true, content })
+        const {secure_url} =  await cloudinary.uploader.upload(base64Image)
+        
+
+        await sql`INSERT INTO creations (user_id, prompt, content, type,publish) VALUES (${userId}, ${prompt}, ${secure_url},'Images',${publish ?? false})`
+
+        // if (plan !== 'Premium') {
+        //     await clerkClient.users.updateUserMetadata(userId, {
+        //         privateMetadata: {
+        //             free_usage: free_usage + 1
+        //         }
+        //     })
+        // }
+        res.json({ success: true, content:secure_url })
 
     } catch (error) {
         console.log(error.message);
